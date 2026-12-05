@@ -36,7 +36,9 @@ class Monitor(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(100), nullable=False)
     url = Column(String(2048), nullable=False)
-    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -56,7 +58,7 @@ class PingLog(Base):
     monitor_id = Column(
         Integer, ForeignKey("monitors.id", ondelete="CASCADE"), nullable=False
     )
-    status_code = Column(Integer, nullable=True)  # Nullable if connection times out/fails
+    status_code = Column(Integer, nullable=True)
     latency_ms = Column(Float, nullable=False)
     is_up = Column(Boolean, nullable=False)
     checked_at = Column(

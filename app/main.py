@@ -3,20 +3,20 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.database import Base, engine, get_db
-import app.models  # noqa: F401 - Ensures ORM models are registered before create_all
-from app.routers import monitors
+import app.models  # noqa: F401
+from app.routers import auth, monitors
 
 settings = get_settings()
 
-# Create tables if they do not exist
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title=settings.app_name,
     description="API Uptime & Latency Monitoring Service",
-    version="0.2.0",
+    version="0.3.0",
 )
 
+app.include_router(auth.router)
 app.include_router(monitors.router)
 
 
