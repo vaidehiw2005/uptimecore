@@ -3,6 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
+from app.redis_client import rate_limiter
 from app.schemas import UserCreate, UserResponse, Token
 from app.security import hash_password, verify_password, create_access_token
 
@@ -29,12 +30,15 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     return new_user
 
 
-@router.post("/login", response_model=Token)
+@router.post(
+    "/login",
+    response_model=Token,
+    dependencies=[Depends(rate_limiter("login", max_requests=5, window_seconds=60))],
+)
 def login_user(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    # OAuth2PasswordRequestForm uses the field name "username" (we pass email into it)
     normalized_email = form_data.username.lower().strip()
     user = db.query(User).filter(User.email == normalized_email).first()
 

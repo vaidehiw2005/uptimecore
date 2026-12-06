@@ -1,7 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
+from app.config import get_settings
 from app.database import get_db
 from app.models import Monitor, PingLog, User
+from app.redis_client import (
+    get_cached_json,
+    invalidate_cache,
+    rate_limiter,
+    set_cached_json,
+    summary_cache_key,
+)
 from app.schemas import (
     MonitorCreate,
     MonitorResponse,
@@ -16,6 +24,7 @@ from app.services.pinger import (
 )
 
 router = APIRouter(prefix="/monitors", tags=["Monitors"])
+settings = get_settings()
 
 
 @router.post("", response_model=MonitorResponse, status_code=status.HTTP_201_CREATED)
@@ -32,6 +41,7 @@ def create_monitor(
     db.add(new_monitor)
     db.commit()
     db.refresh(new_monitor)
+    invalidate_cache(summary_cache_key(current_user.id))
     return new_monitor
 
 
@@ -50,13 +60,27 @@ def list_monitors(
 
 @router.get("/summary", response_model=list[MonitorSummary])
 def get_monitors_summary(
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return get_monitors_summary_sql(db=db, owner_id=current_user.id)
+    cache_key = summary_cache_key(current_user.id)
+    cached_summary = get_cached_json(cache_key)
+    if cached_summary is not None:
+        response.headers["X-Cache"] = "HIT"
+        return cached_summary
+
+    summary_data = get_monitors_summary_sql(db=db, owner_id=current_user.id)
+    set_cached_json(cache_key, summary_data, ttl_seconds=settings.cache_ttl_seconds)
+    response.headers["X-Cache"] = "MISS"
+    return summary_data
 
 
-@router.post("/ping-all", response_model=list[PingLogResponse])
+@router.post(
+    "/ping-all",
+    response_model=list[PingLogResponse],
+    dependencies=[Depends(rate_limiter("ping_all", max_requests=10, window_seconds=60))],
+)
 async def ping_all_monitors(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -67,7 +91,9 @@ async def ping_all_monitors(
         .order_by(Monitor.id.asc())
         .all()
     )
-    return await ping_all_monitors_and_log(db=db, monitors=monitors)
+    logs = await ping_all_monitors_and_log(db=db, monitors=monitors)
+    invalidate_cache(summary_cache_key(current_user.id))
+    return logs
 
 
 @router.post("/{monitor_id}/ping", response_model=PingLogResponse)
@@ -86,7 +112,9 @@ async def ping_single_monitor(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Monitor with id {monitor_id} not found",
         )
-    return await ping_monitor_and_log(db=db, monitor=monitor)
+    log_entry = await ping_monitor_and_log(db=db, monitor=monitor)
+    invalidate_cache(summary_cache_key(current_user.id))
+    return log_entry
 
 
 @router.get("/{monitor_id}/logs", response_model=list[PingLogResponse])
@@ -133,3 +161,4 @@ def delete_monitor(
         )
     db.delete(monitor)
     db.commit()
+    invalidate_cache(summary_cache_key(current_user.id))

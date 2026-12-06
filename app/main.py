@@ -1,9 +1,11 @@
 from fastapi import FastAPI, Depends, HTTPException, status
+from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.database import Base, engine, get_db
 import app.models  # noqa: F401
+from app.redis_client import redis_client
 from app.routers import auth, monitors
 
 settings = get_settings()
@@ -13,7 +15,7 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title=settings.app_name,
     description="API Uptime & Latency Monitoring Service",
-    version="0.3.0",
+    version="0.5.0",
 )
 
 app.include_router(auth.router)
@@ -34,9 +36,16 @@ def health_check(
             detail=f"Database unreachable: {exc}",
         )
 
+    try:
+        redis_client.ping()
+        redis_status = "connected"
+    except RedisError:
+        redis_status = "disconnected (degraded mode)"
+
     return {
         "status": "healthy",
         "service": current_settings.app_name,
         "environment": current_settings.environment,
         "database": db_status,
+        "redis": redis_status,
     }
