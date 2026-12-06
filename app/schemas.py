@@ -33,3 +33,26 @@ class MonitorResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PingLogResponse(BaseModel):
+    id: int
+    monitor_id: int
+    status_code: int | None
+    latency_ms: float
+    is_up: bool
+    checked_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MonitorSummary(BaseModel):
+    monitor_id: int
+    name: str
+    url: str
+    total_pings: int
+    successful_pings: int
+    uptime_percentage: float
+    avg_latency_ms: float | None
+    last_status_code: int | None
+    last_checked_at: datetime | None
