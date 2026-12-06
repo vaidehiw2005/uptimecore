@@ -1,4 +1,7 @@
+from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -15,11 +18,27 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title=settings.app_name,
     description="API Uptime & Latency Monitoring Service",
-    version="0.5.0",
+    version="0.6.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Cache"],
 )
 
 app.include_router(auth.router)
 app.include_router(monitors.router)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard():
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health", tags=["System"])

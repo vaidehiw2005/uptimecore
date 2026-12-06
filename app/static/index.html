@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UptimeCore — API Uptime & Latency Monitor</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; }
+    header { background: #1e293b; border-bottom: 1px solid #334155; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .container { max-width: 960px; margin: 28px auto; padding: 0 16px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+    .auth-card { max-width: 420px; margin: 40px auto; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-bottom: 14px; font-size: 14px; }
+    button { padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 14px; }
+    .btn-primary { background: #0284c7; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-secondary { background: #334155; color: #fff; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-green { background: #059669; color: #fff; }
+    .btn-danger { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 10px; align-items: end; }
+    .hidden { display: none !important; }
+    #statusBanner { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; background: #1e293b; border: 1px solid #38bdf8; color: #bae6fd; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .up { background: #064e3b; color: #6ee7b7; }
+    .down { background: #7f1d1d; color: #fca5a5; }
+    .pending { background: #334155; color: #cbd5e1; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>UptimeCore</strong>
+      <span id="healthStatus" class="badge pending" style="margin-left:10px;">Checking health...</span>
+    </div>
+    <div style="display:flex; gap:14px; align-items:center;">
+      <a href="/docs" target="_blank">Swagger Docs (/docs)</a>
+      <button id="logoutBtn" type="button" class="btn-danger hidden" onclick="logoutUser()">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="statusBanner">Ready. Enter an email and password below to register or log in.</div>
+
+    <!-- AUTH VIEW -->
+    <div id="authSection" class="card auth-card">
+      <h2 style="margin-top:0;">Account Access</h2>
+      <label for="emailInput">Email</label>
+      <input id="emailInput" type="email" placeholder="vaidehi@demo.com" />
+
+      <label for="passwordInput">Password (minimum 8 characters)</label>
+      <input id="passwordInput" type="password" placeholder="DemoPass123" />
+
+      <div class="grid-2">
+        <button type="button" class="btn-primary" onclick="submitAuth('login')">Login</button>
+        <button type="button" class="btn-secondary" onclick="submitAuth('register')">Register</button>
+      </div>
+    </div>
+
+    <!-- DASHBOARD VIEW -->
+    <div id="dashboardSection" class="hidden">
+      <div class="card">
+        <form class="grid-3" onsubmit="createMonitor(event)">
+          <div>
+            <label for="monitorName">Service Name</label>
+            <input id="monitorName" type="text" placeholder="GitHub API" required style="margin-bottom:0;" />
+          </div>
+          <div>
+            <label for="monitorUrl">Endpoint URL</label>
+            <input id="monitorUrl" type="url" placeholder="https://api.github.com" required style="margin-bottom:0;" />
+          </div>
+          <button type="submit" class="btn-green">+ Add Monitor</button>
+        </form>
+        <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <button type="button" class="btn-primary btn-sm" onclick="pingAll()">Ping All Now</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="loadSummary()">Refresh Stats</button>
+          </div>
+          <span id="cacheBadge" class="badge pending">X-Cache: --</span>
+        </div>
+      </div>
+
+      <div class="card" style="padding:0; overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Status</th>
+              <th>Uptime</th>
+              <th>Avg Latency</th>
+              <th>Checks</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="monitorsBody">
+            <tr><td colspan="6" style="text-align:center; color:#94a3b8;">Loading monitors...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = "uptimecore_jwt";
+
+    function setStatus(msg) {
+      document.getElementById("statusBanner").textContent = msg;
+    }
+
+    function escapeHtml(text) {
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadHealth() {
+      const badge = document.getElementById("healthStatus");
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        badge.textContent = "DB: " + data.database + " | Redis: " + data.redis;
+        badge.className = "badge up";
+      } catch (err) {
+        badge.textContent = "Health check failed";
+        badge.className = "badge down";
+      }
+    }
+
+    function syncView() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const loggedIn = Boolean(token);
+      document.getElementById("authSection").classList.toggle("hidden", loggedIn);
+      document.getElementById("dashboardSection").classList.toggle("hidden", !loggedIn);
+      document.getElementById("logoutBtn").classList.toggle("hidden", !loggedIn);
+      if (loggedIn) {
+        loadSummary();
+      }
+    }
+
+    async function submitAuth(mode) {
+      const email = document.getElementById("emailInput").value.trim();
+      const password = document.getElementById("passwordInput").value;
+      if (!email || !password) {
+        setStatus("Error: Please enter both email and password.");
+        return;
+      }
+
+      try {
+        if (mode === "register") {
+          setStatus("Registering account...");
+          const regRes = await fetch("/auth/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: email, password: password })
+          });
+          const regData = await regRes.json();
+          if (!regRes.ok) {
+            const msg = Array.isArray(regData.detail) ? regData.detail[0].msg : regData.detail;
+            setStatus("Register failed (" + regRes.status + "): " + msg);
+            return;
+          }
+          setStatus("Account registered! Logging in...");
+        } else {
+          setStatus("Logging in...");
+        }
+
+        const body = new URLSearchParams();
+        body.append("username", email);
+        body.append("password", password);
+
+        const loginRes = await fetch("/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body
+        });
+        const loginData = await loginRes.json();
+        if (!loginRes.ok) {
+          setStatus("Login failed (" + loginRes.status + "): " + (loginData.detail || "Invalid credentials"));
+          return;
+        }
+
+        localStorage.setItem(TOKEN_KEY, loginData.access_token);
+        setStatus("Logged in as " + email);
+        syncView();
+      } catch (err) {
+        setStatus("Network/JS error: " + err.message);
+      }
+    }
+
+    function logoutUser() {
+      localStorage.removeItem(TOKEN_KEY);
+      setStatus("Logged out.");
+      syncView();
+    }
+
+    async function apiFetch(url, options) {
+      options = options || {};
+      const token = localStorage.getItem(TOKEN_KEY);
+      const headers = Object.assign({}, options.headers || {}, {
+        Authorization: "Bearer " + token
+      });
+      const res = await fetch(url, Object.assign({}, options, { headers: headers }));
+      if (res.status === 401) {
+        logoutUser();
+        setStatus("Session expired. Please log in again.");
+        throw new Error("Unauthorized");
+      }
+      return res;
+    }
+
+    async function loadSummary() {
+      try {
+        const res = await apiFetch("/monitors/summary");
+        const cacheVal = res.headers.get("X-Cache") || "N/A";
+        const badge = document.getElementById("cacheBadge");
+        badge.textContent = "X-Cache: " + cacheVal;
+        badge.className = cacheVal === "HIT" ? "badge up" : "badge pending";
+
+        const list = await res.json();
+        const tbody = document.getElementById("monitorsBody");
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No monitors yet. Add one above.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = list.map(function (m) {
+          const hasPings = m.total_pings > 0;
+          const isUp = hasPings && m.last_status_code >= 200 && m.last_status_code < 400;
+          const statusHtml = !hasPings
+            ? '<span class="badge pending">Pending</span>'
+            : isUp
+              ? '<span class="badge up">UP (' + m.last_status_code + ')</span>'
+              : '<span class="badge down">DOWN (' + (m.last_status_code || "ERR") + ')</span>';
+
+          return "<tr>" +
+            "<td><strong>" + escapeHtml(m.name) + "</strong><br><small style='color:#94a3b8;'>" + escapeHtml(m.url) + "</small></td>" +
+            "<td>" + statusHtml + "</td>" +
+            "<td>" + m.uptime_percentage.toFixed(1) + "%</td>" +
+            "<td>" + (m.avg_latency_ms !== null ? m.avg_latency_ms + " ms" : "--") + "</td>" +
+            "<td>" + m.successful_pings + " / " + m.total_pings + "</td>" +
+            "<td>" +
+              "<button type='button' class='btn-primary btn-sm' onclick='pingOne(" + m.monitor_id + ")'>Ping</button> " +
+              "<button type='button' class='btn-danger' onclick='deleteOne(" + m.monitor_id + ")'>Delete</button>" +
+            "</td>" +
+          "</tr>";
+        }).join("");
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function createMonitor(event) {
+      event.preventDefault();
+      const name = document.getElementById("monitorName").value.trim();
+      const url = document.getElementById("monitorUrl").value.trim();
+      setStatus("Adding monitor...");
+      const res = await apiFetch("/monitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, url: url })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        setStatus("Error adding monitor: " + JSON.stringify(err.detail));
+        return;
+      }
+      document.getElementById("monitorName").value = "";
+      document.getElementById("monitorUrl").value = "";
+      setStatus("Monitor added!");
+      loadSummary();
+    }
+
+    async function pingOne(id) {
+      setStatus("Pinging monitor #" + id + "...");
+      const res = await apiFetch("/monitors/" + id + "/ping", { method: "POST" });
+      if (res.ok) {
+        setStatus("Ping completed!");
+        loadSummary();
+      }
+    }
+
+    async function pingAll() {
+      setStatus("Pinging all monitors...");
+      const res = await apiFetch("/monitors/ping-all", { method: "POST" });
+      if (res.status === 429) {
+        const err = await res.json();
+        setStatus("Rate limited: " + err.detail);
+        return;
+      }
+      if (res.ok) {
+        setStatus("All monitors pinged!");
+        loadSummary();
+      }
+    }
+
+    async function deleteOne(id) {
+      const res = await apiFetch("/monitors/" + id, { method: "DELETE" });
+      if (res.ok) {
+        setStatus("Monitor deleted.");
+        loadSummary();
+      }
+    }
+
+    loadHealth();
+    syncView();
+  </script>
+</body>
+</html>
