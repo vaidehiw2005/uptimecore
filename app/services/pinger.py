@@ -95,12 +95,12 @@ def get_monitors_summary_sql(db: Session, owner_id: int) -> list[dict]:
             COUNT(p.id) FILTER (WHERE p.is_up = TRUE) AS successful_pings,
             COALESCE(
                 ROUND(
-                    (COUNT(p.id) FILTER (WHERE p.is_up = TRUE)::numeric / NULLIF(COUNT(p.id), 0)) * 100,
+                    (COUNT(p.id) FILTER (WHERE p.is_up = TRUE) * 100.0) / NULLIF(COUNT(p.id), 0),
                     2
                 ),
                 0.0
             ) AS uptime_percentage,
-            ROUND(AVG(p.latency_ms)::numeric, 2) AS avg_latency_ms,
+            ROUND(AVG(p.latency_ms), 2) AS avg_latency_ms,
             (
                 SELECT pl.status_code
                 FROM ping_logs pl
