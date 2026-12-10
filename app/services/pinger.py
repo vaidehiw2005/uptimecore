@@ -93,14 +93,7 @@ def get_monitors_summary_sql(db: Session, owner_id: int) -> list[dict]:
             m.url AS url,
             COUNT(p.id) AS total_pings,
             COUNT(p.id) FILTER (WHERE p.is_up = TRUE) AS successful_pings,
-            COALESCE(
-                ROUND(
-                    (COUNT(p.id) FILTER (WHERE p.is_up = TRUE) * 100.0) / NULLIF(COUNT(p.id), 0),
-                    2
-                ),
-                0.0
-            ) AS uptime_percentage,
-            ROUND(AVG(p.latency_ms), 2) AS avg_latency_ms,
+            AVG(p.latency_ms) AS avg_latency_ms,
             (
                 SELECT pl.status_code
                 FROM ping_logs pl
@@ -117,21 +110,27 @@ def get_monitors_summary_sql(db: Session, owner_id: int) -> list[dict]:
     """)
 
     rows = db.execute(query, {"owner_id": owner_id}).mappings().all()
-    return [
-        {
-            "monitor_id": row["monitor_id"],
-            "name": row["name"],
-            "url": row["url"],
-            "total_pings": int(row["total_pings"]),
-            "successful_pings": int(row["successful_pings"]),
-            "uptime_percentage": float(row["uptime_percentage"]),
-            "avg_latency_ms": (
-                float(row["avg_latency_ms"])
-                if row["avg_latency_ms"] is not None
-                else None
-            ),
-            "last_status_code": row["last_status_code"],
-            "last_checked_at": row["last_checked_at"],
-        }
-        for row in rows
-    ]
+    results = []
+    for row in rows:
+        total = int(row["total_pings"])
+        successful = int(row["successful_pings"])
+        uptime = round((successful / total) * 100, 2) if total > 0 else 0.0
+        avg_lat = (
+            round(float(row["avg_latency_ms"]), 2)
+            if row["avg_latency_ms"] is not None
+            else None
+        )
+        results.append(
+            {
+                "monitor_id": row["monitor_id"],
+                "name": row["name"],
+                "url": row["url"],
+                "total_pings": total,
+                "successful_pings": successful,
+                "uptime_percentage": uptime,
+                "avg_latency_ms": avg_lat,
+                "last_status_code": row["last_status_code"],
+                "last_checked_at": row["last_checked_at"],
+            }
+        )
+    return results
